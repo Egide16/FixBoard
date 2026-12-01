@@ -48,7 +48,7 @@ export default function Layout() {
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-muted text-accent">
                 <Wrench size={16} />
               </span>
-              <span className="text-base font-semibold tracking-tight">FixBoard</span>
+              <span className="text-base font-semibold tracking-tight">FixBoard v1.1</span>
             </NavLink>
 
             <nav className="flex items-center gap-1">
