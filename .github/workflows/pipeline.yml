@@ -115,3 +115,78 @@ jobs:
           name: images
           path: images.tar
           retention-days: 1
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+
+      - name: Load the scanned images
+        run: docker load -i images.tar
+
+      - name: Sign in to AWS without a stored key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Tag and push to ECR
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          docker tag fixboard-backend:$TAG ${{ vars.ECR_BACKEND }}:$TAG
+          docker tag fixboard-frontend:$TAG ${{ vars.ECR_FRONTEND }}:$TAG
+          docker push ${{ vars.ECR_BACKEND }}:$TAG
+          docker push ${{ vars.ECR_FRONTEND }}:$TAG
+
+      - name: Record the new tags in Git
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
+          sed -i -E "s|(image: .*/backend:).*|\1$TAG|" k8s/05-backend.yaml
+          sed -i -E "s|(image: .*/frontend:).*|\1$TAG|" k8s/06-frontend.yaml
+          git add k8s/05-backend.yaml k8s/06-frontend.yaml
+          if ! git diff --cached --quiet; then
+            git commit -m "Release $TAG [skip ci]"
+            git push origin main
+          else
+            echo "Image tags already up to date"
+          fi
+
+  verify:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      ARGOCD_SERVER: ${{ vars.ARGOCD_SERVER }}
+      ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+    steps:
+      - name: Install the ArgoCD CLI
+        run: |
+          curl -sSL -o argocd \
+            https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64
+          sudo install -m 755 argocd /usr/local/bin/argocd
+
+      - name: Wait for ArgoCD to deploy the release
+        run: |
+          argocd app get fixboard --refresh --grpc-web > /dev/null
+          argocd app wait fixboard --sync --health --timeout 300 --grpc-web
+
+      - name: Smoke test the live site
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${{ vars.APP_URL }}/" > /dev/null
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${{ vars.APP_URL }}/api/health"
