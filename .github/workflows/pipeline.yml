@@ -75,7 +75,7 @@ jobs:
           load: true
           tags: fixboard-backend:${{ steps.tag.outputs.tag }}
           cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
+          cache-to: type=gha,scope=backend,mode=max,ignore-error=true,ignore-error=true
 
       - name: Build the frontend image
         uses: docker/build-push-action@v6
@@ -84,7 +84,7 @@ jobs:
           load: true
           tags: fixboard-frontend:${{ steps.tag.outputs.tag }}
           cache-from: type=gha,scope=frontend
-          cache-to: type=gha,scope=frontend,mode=max
+          cache-to: type=gha,scope=frontend,mode=max,ignore-error=true,ignore-error=true
 
       - name: Scan backend
         uses: aquasecurity/trivy-action@0.35.0
