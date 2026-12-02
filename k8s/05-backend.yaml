@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: 841979604079.dkr.ecr.us-east-1.amazonaws.com/fixboard/backend:6f0cfa4
+          image: 841979604079.dkr.ecr.us-east-1.amazonaws.com/fixboard/backend:55aaad7
           ports:
             - containerPort: 3000
           envFrom:
